@@ -124,11 +124,17 @@ function setToken(t) { t ? sessionStorage.setItem('cc_token', t) : sessionStorag
 function setUser(u) { sessionStorage.setItem('cc_user', JSON.stringify(u)); }
 function getUser() { try { return JSON.parse(sessionStorage.getItem('cc_user')); } catch { return null; } }
 
-function recentCases() { try { return JSON.parse(localStorage.getItem('cc_recent') || '[]'); } catch { return []; } }
+// Recent cases name patients and their medications, so they live only as long
+// as the signed-in session. Earlier versions kept them in localStorage; the
+// first line clears anything those left behind.
+localStorage.removeItem('cc_recent');
+function recentCases() { try { return JSON.parse(sessionStorage.getItem('cc_recent') || '[]'); } catch { return []; } }
+function clearRecentCases() { sessionStorage.removeItem('cc_recent'); }
 function pushRecentCase(c) {
+  if (!token()) return; // a response arriving after sign-out must not restore the list
   const list = recentCases().filter(x => x.id !== c.id);
   list.unshift({ id: c.id, patient: c.patient?.name || '—', medication: c.medication?.display_name || '—', state: c.state });
-  localStorage.setItem('cc_recent', JSON.stringify(list.slice(0, 12)));
+  sessionStorage.setItem('cc_recent', JSON.stringify(list.slice(0, 12)));
 }
 
 async function api(path, opts = {}) {
@@ -231,6 +237,7 @@ function nav(view, params = {}) { Object.assign(R, { view }, params); renderView
 
 // ── Auth screen ───────────────────────────────────────────────────────────
 function renderAuth() {
+  clearRecentCases(); // covers sign-out and any other return to the sign-in screen
   app.innerHTML = `
     <div class="min-h-screen flex items-center justify-center px-6">
       <div class="w-full max-w-md reveal">

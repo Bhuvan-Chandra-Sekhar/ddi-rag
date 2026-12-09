@@ -74,6 +74,10 @@ accounts = json.loads((HERE / "test-accounts.json").read_text(encoding="utf-8"))
 # is covered by the pytest suite and would only make these runs flaky.
 limiter.enabled = False
 
+# Public sign-up is closed in prototype mode. The suite runs with it open so
+# the real form stays covered; one spec closes it through /__e2e__/signup.
+app_module.PROTOTYPE_MODE = False
+
 # ── The only fakes: calls that would leave the machine ─────────────────────
 
 KNOWN_DRUGS = {
@@ -203,6 +207,13 @@ def e2e_reset():
     public_routes.KILL_SWITCH_SELF_CHECK = False
     public_routes.KILL_SWITCH_EXPLAIN = False
     STATE["explain_down"] = False
+    app_module.PROTOTYPE_MODE = False
+    return {"ok": True}
+
+
+@flask_app.route("/__e2e__/signup", methods=["POST"])
+def e2e_signup():
+    app_module.PROTOTYPE_MODE = not bool(request.get_json(force=True)["open"])
     return {"ok": True}
 
 

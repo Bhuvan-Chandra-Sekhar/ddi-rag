@@ -21,6 +21,7 @@ export const test = base.extend({
 export const control = {
   killSwitch: (request, feature, on) => request.post('/__e2e__/kill-switch', { data: { feature, on } }),
   explainOutage: (request, on) => request.post('/__e2e__/explain-outage', { data: { on } }),
+  signup: (request, open) => request.post('/__e2e__/signup', { data: { open } }),
   expiredToken: async (request) => (await (await request.get('/__e2e__/expired-token')).json()).token,
 };
 

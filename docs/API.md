@@ -20,7 +20,7 @@ text — see `docs/HAZARD_REGISTER.md` H17/H25.
 | GET | `/patient` | none | Serves the patient SPA |
 | GET | `/clinical` | none | Serves the clinical console SPA |
 | GET | `/v1/organizations` | none | Org names only, for a signup picker |
-| POST | `/api/auth/register` | none | Creates an account |
+| POST | `/api/auth/register` | none | Creates a patient account. Refused (403 `registration_closed`) while `PROTOTYPE_MODE` is on |
 | POST | `/api/auth/login` | none | 10/min rate limit (brute-force target) |
 | POST | `/api/query` | JWT optional | Free-text prescription query, works anonymously too |
 | GET | `/v1/safety-cases/queue` | JWT, `CLINICAL_STAFF` | Pharmacist/prescriber/safety-officer queue |

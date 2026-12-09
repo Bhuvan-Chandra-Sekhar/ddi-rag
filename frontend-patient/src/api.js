@@ -20,6 +20,8 @@ export function setUser(u) {
 // not under the patient keys — a staff token under those would only make
 // the patient dashboard fail on a later visit.
 export function setConsoleSession(accessToken, user) {
+  // A new console sign-in must not inherit the previous person's recent cases.
+  sessionStorage.removeItem('cc_recent');
   sessionStorage.setItem('cc_token', accessToken);
   sessionStorage.setItem('cc_user', JSON.stringify(user));
 }

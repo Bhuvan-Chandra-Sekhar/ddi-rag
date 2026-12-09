@@ -43,7 +43,7 @@ from core.auth import authenticate_user, configure_jwt, register_user
 from core.authz import authorized_case, get_caller, require_role
 from config import (
     ALLOWED_ORIGINS, DEFAULT_TOP_K, KILL_SWITCH_EXPLAIN, KILL_SWITCH_SELF_CHECK,
-    MAX_PRESCRIPTION_LEN, MAX_TOP_K, PORT,
+    MAX_PRESCRIPTION_LEN, MAX_TOP_K, PORT, PROTOTYPE_MODE,
 )
 from core.rate_limit import limiter
 from database import get_session, init_db
@@ -159,8 +159,11 @@ def health_deep():
         with get_session() as session:
             session.execute(text("SELECT 1"))
         checks["database"] = "ok"
-    except Exception as exc:
-        checks["database"] = f"unreachable: {safe_str(exc)[:200]}"
+    except Exception:
+        # Detail stays in the server log: this endpoint needs no login, and
+        # database errors can name hosts, users and file paths.
+        log.exception("Deep health check: database unreachable")
+        checks["database"] = "unreachable"
 
     checks["self_check_kill_switch"] = "disabled" if KILL_SWITCH_SELF_CHECK else "active"
     checks["explain_kill_switch"] = "disabled" if KILL_SWITCH_EXPLAIN else "active"
@@ -195,11 +198,24 @@ def list_organizations():
     from models import Organization
     with get_session() as session:
         orgs = session.query(Organization).order_by(Organization.name).all()
-        return {"organizations": [{"id": o.id, "name": o.name} for o in orgs]}, 200
+        return {
+            "organizations": [{"id": o.id, "name": o.name} for o in orgs],
+            # Lets the signup form say it is closed before anyone types a name.
+            "registration_open": not PROTOTYPE_MODE,
+        }, 200
 
 
 @flask_app.route("/api/auth/register", methods=["POST"])
 def register():
+    # Self-registration stores a real name against a Patient record, so it is
+    # closed while the system is a prototype. Refused before the body is read:
+    # nothing submitted here is stored or audited.
+    if PROTOTYPE_MODE:
+        return {
+            "error": "registration_closed",
+            "message": "Sign-up is turned off while this app is a prototype. "
+                       "Please don't enter real personal information.",
+        }, 403
     payload = request.get_json(force=True, silent=True) or {}
     email = safe_str(payload.get("email", ""))
     try:

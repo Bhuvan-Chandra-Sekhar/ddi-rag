@@ -109,10 +109,12 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./drugsafe.db")
 # clinical staff (see README's "Known limitations"). Defaults to on —
 # PROTOTYPE_MODE=false must be set explicitly (and only after real privacy
 # controls and a retention/deletion policy exist) before a clinical-staff
-# user can record a real patient record. Does not gate a patient's own
-# self-registration (name + email only, no clinical history) — see
-# routes_clinical.py's POST /v1/patients, the route that actually collects
-# PHI-shaped data (medications/allergies/conditions against a named person).
+# user can record a real patient record. Gates two routes:
+#   - POST /v1/patients (routes/clinical.py), which collects PHI-shaped data
+#     (medications/allergies/conditions against a named person), requires a
+#     synthetic-data acknowledgment;
+#   - POST /api/auth/register (app.py), public sign-up, which stores a real
+#     name, is refused. Existing and seeded accounts can still sign in.
 PROTOTYPE_MODE = os.getenv("PROTOTYPE_MODE", "true").strip().lower() not in ("false", "0", "no")
 
 # ── Kill switches ─────────────────────────────────────────────────────────────

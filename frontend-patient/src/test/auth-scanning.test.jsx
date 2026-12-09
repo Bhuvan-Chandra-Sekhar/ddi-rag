@@ -329,6 +329,16 @@ describe('create account', () => {
     expect(submitButton('Create account')).toBeDisabled();
   });
 
+  it('shows no form when the server says sign-up is closed', async () => {
+    const user = userEvent.setup();
+    api.mockResolvedValue({ ...organizations, registration_open: false });
+    render(<Auth onAuthenticated={vi.fn()} onSkip={vi.fn()} />);
+    await user.click(screen.getByRole('tab', { name: 'Create account' }));
+    expect(await screen.findByText(/sign-up is turned off/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('First name')).not.toBeInTheDocument();
+    expect(within(panel()).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('disables registration when the organization list cannot be loaded', async () => {
     const user = userEvent.setup();
     api.mockRejectedValue(new Error('Could not reach the server.'));

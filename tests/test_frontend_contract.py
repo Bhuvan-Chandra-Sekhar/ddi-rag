@@ -230,11 +230,12 @@ def test_registration_accepts_the_exact_body_the_form_sends_and_login_returns_wh
     client = flask_app.test_client()
     email = f"contract-{uuid.uuid4().hex[:8]}@example.com"
     # Field-for-field what Auth.jsx's RegisterForm posts.
-    register = client.post("/api/auth/register", json={
-        "email": email, "password": "password1",
-        "first_name": "Sam", "last_name": "Lee", "full_name": "Sam Lee",
-        "organization_id": org_id,
-    })
+    with patch("app.PROTOTYPE_MODE", False):
+        register = client.post("/api/auth/register", json={
+            "email": email, "password": "password1",
+            "first_name": "Sam", "last_name": "Lee", "full_name": "Sam Lee",
+            "organization_id": org_id,
+        })
     assert register.status_code == 201
 
     login = client.post("/api/auth/login", json={"email": email, "password": "password1"})
@@ -248,10 +249,11 @@ def test_registration_accepts_the_exact_body_the_form_sends_and_login_returns_wh
 
 
 def test_registration_rejects_a_short_password_with_a_message_the_form_can_show(org_id):
-    resp = flask_app.test_client().post("/api/auth/register", json={
-        "email": f"short-{uuid.uuid4().hex[:8]}@example.com", "password": "short",
-        "first_name": "Sam", "last_name": "Lee", "organization_id": org_id,
-    })
+    with patch("app.PROTOTYPE_MODE", False):
+        resp = flask_app.test_client().post("/api/auth/register", json={
+            "email": f"short-{uuid.uuid4().hex[:8]}@example.com", "password": "short",
+            "first_name": "Sam", "last_name": "Lee", "organization_id": org_id,
+        })
     assert resp.status_code == 400
     assert "8" in resp.get_json()["error"]
 

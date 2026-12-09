@@ -153,6 +153,19 @@ test.describe('creating an account', () => {
     expect(await storedToken(page)).toBeNull();
   });
 
+  test('when sign-up is closed there is no form to type into, and the API refuses', async ({ page, request }) => {
+    await control.signup(request, false);
+    await openAuth(page);
+    await page.getByRole('tab', { name: 'Create account' }).click();
+    await expect(page.getByRole('tabpanel')).toContainText('Sign-up is turned off');
+    await expect(page.getByLabel('First name')).toHaveCount(0);
+
+    const refused = await request.post('/api/auth/register', {
+      data: { email: uniqueEmail('closed'), password: 'a-long-enough-password' },
+    });
+    expect(refused.status()).toBe(403);
+  });
+
   test('switching tabs clears the previous error', async ({ page }) => {
     await openAuth(page);
     await signInAs(page, { email: accounts.patient.email, password: 'wrong-password' }, { via: 'none' });
@@ -186,5 +199,32 @@ test.describe('the clinical console hand-off', () => {
     // The person just signed in. Landing on the console's own sign-in form
     // would mean the session did not carry across.
     await expect(page.locator('#login-form')).toBeHidden();
+  });
+
+  test('the console forgets recently opened patients on sign-out', async ({ page }) => {
+    // What an earlier version of the console left on a shared computer.
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('seeded')) {
+        localStorage.setItem('cc_recent', JSON.stringify([{ id: 'old', patient: 'Old Entry' }]));
+        sessionStorage.setItem('seeded', '1');
+      }
+    });
+    await openClinicPortal(page);
+    await signInAs(page, accounts.pharmacist, { via: 'none' });
+    await page.waitForURL('**/clinical');
+
+    const stored = () => page.evaluate(() => ({
+      local: localStorage.getItem('cc_recent'), session: sessionStorage.getItem('cc_recent'),
+    }));
+    await expect.poll(async () => (await stored()).local).toBeNull();
+
+    await page.locator('[data-view="queue"]').click();
+    await page.locator('[data-case]').first().click();
+    await expect.poll(async () => (await stored()).session).toContain(accounts.patient.firstName);
+    expect((await stored()).local).toBeNull();
+
+    await page.locator('#signout').click();
+    await expect(page.locator('#login-form')).toBeVisible();
+    expect(await stored()).toEqual({ local: null, session: null });
   });
 });

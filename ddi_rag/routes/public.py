@@ -243,13 +243,17 @@ def self_check():
         if "rule_id" in ref
     ]
     overall_severity = _overall_severity(findings_raw)
+    # Counts only. coverage["unmatched_pairs"] names ingredients, and an
+    # unrecognized entry is whatever the guest typed. Keeping just the integers
+    # also stops any field added to the report later from reaching the log.
+    coverage_counts = {k: v for k, v in coverage.items() if isinstance(v, int)}
     _try_audit(
         action="guest_self_check", subject_type="guest_self_check",
         after={
             "medication_count": len(medications), "allergy_count": len(allergies),
             "finding_count": len(findings_raw), "matched_rule_ids": matched_rule_ids,
             "overall_severity": overall_severity,
-            "ddi_coverage": coverage, "client_ip": request.remote_addr,
+            "ddi_coverage": coverage_counts, "client_ip": request.remote_addr,
         },
     )
 

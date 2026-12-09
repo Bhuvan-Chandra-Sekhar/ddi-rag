@@ -440,17 +440,18 @@ def test_register_success_and_failure_are_both_audited():
         org_id = org.id
 
     client = flask_app.test_client()
-    ok_resp = client.post("/api/auth/register", json={
-        "email": f"audit-reg-{suffix}@example.com", "password": "correcthorsebattery",
-        "organization_id": org_id, "first_name": "Audit", "last_name": "Reg",
-    })
-    assert ok_resp.status_code == 201
+    with patch("app.PROTOTYPE_MODE", False):
+        ok_resp = client.post("/api/auth/register", json={
+            "email": f"audit-reg-{suffix}@example.com", "password": "correcthorsebattery",
+            "organization_id": org_id, "first_name": "Audit", "last_name": "Reg",
+        })
+        assert ok_resp.status_code == 201
 
-    dup_resp = client.post("/api/auth/register", json={
-        "email": f"audit-reg-{suffix}@example.com", "password": "correcthorsebattery",
-        "organization_id": org_id, "first_name": "Audit", "last_name": "Reg",
-    })
-    assert dup_resp.status_code == 400
+        dup_resp = client.post("/api/auth/register", json={
+            "email": f"audit-reg-{suffix}@example.com", "password": "correcthorsebattery",
+            "organization_id": org_id, "first_name": "Audit", "last_name": "Reg",
+        })
+        assert dup_resp.status_code == 400
 
     with get_session() as session:
         success_events = session.query(AuditEvent).filter_by(action="auth.register_success").all()
@@ -518,6 +519,39 @@ def test_patient_creation_gate_is_off_when_prototype_mode_is_disabled():
             headers={"Authorization": f"Bearer {token}"},
         )
     assert resp.status_code == 201
+
+
+def test_public_signup_is_refused_in_prototype_mode_and_stores_nothing():
+    suffix = uuid.uuid4().hex[:8]
+    email = f"closed-{suffix}@example.com"
+    with get_session() as session:
+        org = Organization(name="Closed Signup Hospital")
+        session.add(org)
+        session.flush()
+        org_id = org.id
+
+    client = flask_app.test_client()
+    with patch("app.PROTOTYPE_MODE", True):
+        resp = client.post("/api/auth/register", json={
+            "email": email, "password": "correcthorsebattery",
+            "organization_id": org_id, "first_name": f"Real{suffix}", "last_name": "Person",
+        })
+        listing = client.get("/v1/organizations").get_json()
+    assert resp.status_code == 403
+    assert resp.get_json()["error"] == "registration_closed"
+    assert listing["registration_open"] is False
+
+    from models import Patient
+    with get_session() as session:
+        assert session.query(User).filter_by(email=email).first() is None
+        assert session.query(Patient).filter_by(first_name=f"Real{suffix}").first() is None
+        assert all(email not in str(e.after_state) for e in session.query(AuditEvent).all())
+
+
+def test_signup_is_reported_open_when_prototype_mode_is_disabled():
+    with patch("app.PROTOTYPE_MODE", False):
+        listing = flask_app.test_client().get("/v1/organizations").get_json()
+    assert listing["registration_open"] is True
 
 
 # ── Infrastructure-failure handling ──────────────────────────────────────────
@@ -641,6 +675,27 @@ def test_explain_endpoint_never_persists_patient_notes_text_in_audit():
             assert secret_notes not in str(event.after_state)
 
 
+def test_self_check_audit_records_coverage_counts_but_never_what_was_typed():
+    suffix = uuid.uuid4().hex[:8]
+    typed = [f"typedmed-a-{suffix}", f"typedmed-b-{suffix}"]
+    allergy = f"typedallergy-{suffix}"
+    client = flask_app.test_client()
+    with patch("routes.public.resolve_medication_identity", side_effect=lambda n: _fake_identity(n)):
+        resp = client.post("/api/self-check", json={"medications": typed, "allergies": [allergy]})
+    assert resp.status_code == 200
+    # The person checking still sees which pairs have no rule.
+    assert resp.get_json()["ddi_coverage"]["unmatched_pairs"]
+
+    with get_session() as session:
+        events = session.query(AuditEvent).filter_by(action="guest_self_check").all()
+        stored = [str(e.after_state) for e in events]
+        for text in typed + [allergy]:
+            assert all(text not in state for state in stored)
+        coverages = [e.after_state["ddi_coverage"] for e in events]
+    assert all("unmatched_pairs" not in c for c in coverages)
+    assert any(c["pairs_checked"] == 1 and c["pairs_with_no_rule"] == 1 for c in coverages)
+
+
 def test_login_failure_audit_never_includes_the_attempted_password():
     suffix = uuid.uuid4().hex[:8]
     client = flask_app.test_client()
@@ -721,7 +776,17 @@ def test_deep_health_check_reports_degraded_when_database_is_unreachable():
     assert resp.status_code == 503
     body = resp.get_json()
     assert body["status"] == "degraded"
-    assert "unreachable" in body["checks"]["database"]
+    assert body["checks"]["database"] == "unreachable"
+
+
+def test_deep_health_check_never_exposes_the_database_error_text():
+    client = flask_app.test_client()
+    secret = "password authentication failed for user admin at db.internal.example"
+    with patch("app.get_session", side_effect=RuntimeError(secret)):
+        resp = client.get("/api/health/deep")
+    assert resp.status_code == 503
+    assert "admin" not in resp.get_data(as_text=True)
+    assert "db.internal.example" not in resp.get_data(as_text=True)
 
 
 def test_deep_health_check_reports_kill_switch_state():

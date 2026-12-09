@@ -62,6 +62,7 @@ function LoginForm({ onError, onSuccess, mode }) {
 function RegisterForm({ onError, onSuccess }) {
   const [submitting, setSubmitting] = useState(false);
   const [orgs, setOrgs] = useState(null);
+  const [closed, setClosed] = useState(false);
   const [fields, setFields] = useState({ first_name: '', last_name: '', organization_id: '', email: '', password: '' });
   const inFlight = useRef(false);
 
@@ -69,6 +70,7 @@ function RegisterForm({ onError, onSuccess }) {
     api('/v1/organizations')
       .then((data) => {
         const available = data.organizations || [];
+        setClosed(data.registration_open === false);
         setOrgs(available);
         if (available.length) setFields((current) => ({ ...current, organization_id: current.organization_id || String(available[0].id) }));
       })
@@ -77,6 +79,14 @@ function RegisterForm({ onError, onSuccess }) {
 
   if (orgs === null) {
     return <p className="text-caption" style={{ color: 'var(--ink-faint)' }}>Loading care organizations…</p>;
+  }
+
+  if (closed) {
+    return (
+      <p className="text-caption" style={{ color: 'var(--ink-soft)' }}>
+        Sign-up is turned off while this app is a prototype. Please don't enter real personal information.
+      </p>
+    );
   }
 
   const handleSubmit = async (e) => {

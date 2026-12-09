@@ -53,8 +53,14 @@ export default function Checker({ draft, setDraft, onSubmit }) {
         <h1 className="font-display text-heading-sm mb-4" style={{ color: 'var(--ink)' }}>What are you checking?</h1>
         <p className="text-prose mb-10" style={{ color: 'var(--ink-soft)', maxWidth: '34rem' }}>
           Tell us the drug or prescription you want checked, and what else you're already
-          taking. Your entries are sent for analysis, but this guest check is not saved
-          to an account or sent to a care team.
+          taking. This guest check is not saved to an account or sent to a care team.
+        </p>
+        <p className="text-[13px] leading-relaxed -mt-6 mb-10" style={{ color: 'var(--ink-soft)', maxWidth: '34rem' }}>
+          To run it, your entries go to our server, and drug names are shared with outside
+          services: RxNorm (U.S. National Library of Medicine) to identify them, and Cohere
+          and Groq to write explanations. If an allergy you list matches, Cohere and Groq
+          receive it too. Groq also receives anything you type in the optional notes box. Don't
+          enter names or other details that identify you.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-9">
