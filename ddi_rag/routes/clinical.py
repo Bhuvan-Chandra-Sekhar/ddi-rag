@@ -29,7 +29,7 @@ from flask import Blueprint, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from core.authz import authorized_case, get_caller, require_role
-from config import GROQ_MODEL, PROTOTYPE_MODE
+from config import GROQ_MODEL, PROTOTYPE_MODE, STOCKLEY_ENABLED
 from database import get_session
 from enums import (
     DeliveryChannel, DispensingStatus, PrescriptionStatus, RuleStatus,
@@ -49,6 +49,7 @@ from services.professional_workflow import (
     run_case_analysis, send_patient_communication,
 )
 from services.rag_pipeline import safe_str
+from services.reference_data import reference_for_pair
 from services.safety_case import (
     CaseClosedError, InvalidTransitionError, create_case, transition_case,
 )
@@ -82,6 +83,16 @@ def _finding_dict(f: Finding) -> dict:
         "explanation_model_version": f.explanation_model_version,
         "explanation_prompt_version": f.explanation_prompt_version,
     }
+
+
+def _reference_for_finding(session, f: Finding) -> list:
+    """Licensed reference monographs (Stockley's) for a DDI finding's pair.
+    Staff-only routes call this; empty unless STOCKLEY_ENABLED is on."""
+    if not STOCKLEY_ENABLED:
+        return []
+    factors = f.patient_factors or {}
+    a, b = factors.get("ingredient_a"), factors.get("ingredient_b")
+    return reference_for_pair(session, a, b) if a and b else []
 
 
 def _case_detail(session, case: SafetyCase) -> dict:
@@ -151,7 +162,8 @@ def _case_detail(session, case: SafetyCase) -> dict:
             "ingredients": medication.ingredients, "identity_confirmed": medication.identity_confirmed,
             "resolution_method": medication.resolution_method,
         } if medication else None),
-        "findings": [_finding_dict(f) for f in findings],
+        "reference_enabled": STOCKLEY_ENABLED,
+        "findings": [{**_finding_dict(f), "reference": _reference_for_finding(session, f)} for f in findings],
         "interventions": intervention_list,
         "escalations": [
             {"id": e.id, "policy": e.policy, "recipient_user_id": e.recipient_user_id, "reason": e.reason,
@@ -169,6 +181,31 @@ def _case_detail(session, case: SafetyCase) -> dict:
             for c in communications
         ],
     }
+
+
+# ── Reference lookup (licensed text; clinical staff only, off by default) ────
+
+@clinical_bp.route("/v1/reference/pair", methods=["GET"])
+@jwt_required()
+def reference_pair():
+    """Monographs that discuss two ingredients. Not tenant data, so there is
+    no organization scoping, but it is role-gated and off unless the
+    deployment holds a licence (config.STOCKLEY_ENABLED)."""
+    with get_session() as session:
+        caller, error = get_caller(session, get_jwt_identity())
+        if error:
+            return error
+        role_error = require_role(caller, CLINICAL_STAFF)
+        if role_error:
+            return role_error
+        if not STOCKLEY_ENABLED:
+            return {"error": "reference_unavailable",
+                    "message": "The reference library is not enabled on this server."}, 404
+        a = safe_str(request.args.get("a", "")).strip()[:200]
+        b = safe_str(request.args.get("b", "")).strip()[:200]
+        if not a or not b or a.lower() == b.lower():
+            return {"error": "Give two different drug names as a and b."}, 400
+        return {"drug_a": a.lower(), "drug_b": b.lower(), "references": reference_for_pair(session, a, b)}, 200
 
 
 # ── Staff directory ──────────────────────────────────────────────────────────

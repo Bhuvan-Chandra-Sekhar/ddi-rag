@@ -130,6 +130,13 @@ def _flag_on(name: str) -> bool:
 KILL_SWITCH_SELF_CHECK = _flag_on("KILL_SWITCH_SELF_CHECK")
 KILL_SWITCH_EXPLAIN    = _flag_on("KILL_SWITCH_EXPLAIN")
 
+# ── Stockley's reference data ─────────────────────────────────────────────────
+# Stockley's Drug Interactions is copyrighted and licensed to the owner for
+# private use. Off by default so a deployment can never serve its text by
+# accident; set STOCKLEY_ENABLED=true only on a machine that holds a licence
+# covering this use. Gates the reference panel in the clinical console API.
+STOCKLEY_ENABLED = _flag_on("STOCKLEY_ENABLED")
+
 # ── RAG columns ───────────────────────────────────────────────────────────────
 TEXT_COLS = [
     "drug_interactions",

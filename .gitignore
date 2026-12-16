@@ -66,3 +66,9 @@ graphify-out/cache/
 frontend-patient/coverage/
 frontend-patient/test-results/
 frontend-patient/playwright-report/
+
+# Stockley's Drug Interactions dataset — copyrighted (Pharmaceutical Press).
+# Licensed for the owner's own use only; never commit it or serve its text from
+# a public deployment. Kept local; see docs/ for the load procedure.
+data/stockley/
+*.jsonl

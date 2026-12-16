@@ -53,6 +53,7 @@ from flask import request  # noqa: E402
 from flask_jwt_extended import create_access_token  # noqa: E402
 
 import app as app_module  # noqa: E402
+import routes.clinical as clinical_routes  # noqa: E402
 import routes.public as public_routes  # noqa: E402
 from core.auth import hash_password, register_user  # noqa: E402
 from core.rate_limit import limiter  # noqa: E402
@@ -61,7 +62,8 @@ from enums import (  # noqa: E402
     DeliveryChannel, FindingType, PrescriptionStatus, RuleStatus, SafetyCaseState, Severity, UserRole,
 )
 from models import (  # noqa: E402
-    ClinicalProfileSnapshot, ClinicalRule, Medication, Organization, Patient, Prescription, User,
+    ClinicalProfileSnapshot, ClinicalRule, Medication, Organization, Patient, Prescription,
+    ReferenceCitation, ReferenceMonograph, ReferencePairLink, User,
 )
 from services.evidence import ExplanationUnavailable  # noqa: E402
 from services.professional_workflow import run_case_analysis, send_patient_communication  # noqa: E402
@@ -73,6 +75,11 @@ accounts = json.loads((HERE / "test-accounts.json").read_text(encoding="utf-8"))
 # Every request in a suite run comes from one address; per-IP throttling
 # is covered by the pytest suite and would only make these runs flaky.
 limiter.enabled = False
+
+# The reference library is off by default; the suite turns it on to cover the
+# staff screens. The text it serves is synthetic, written for this suite.
+clinical_routes.STOCKLEY_ENABLED = True
+E2E_REFERENCE_MARKER = "E2E-SYNTHETIC-REFERENCE"
 
 # Public sign-up is closed in prototype mode. The suite runs with it open so
 # the real form stays covered; one spec closes it through /__e2e__/signup.
@@ -169,6 +176,18 @@ with get_session() as session:
         _rule("aspirin", "warfarin", Severity.MAJOR, RuleStatus.APPROVED),
         _rule("nitroglycerin", "sildenafil", Severity.CRITICAL, RuleStatus.APPROVED),
         _rule("ibuprofen", "lisinopril", Severity.MAJOR, RuleStatus.DRAFT),
+    ])
+    session.add_all([
+        ReferenceMonograph(
+            mono_id="E2E-1", title="E2E monograph: Ibuprofen + Lisinopril", book_page_start=1, book_page_end=2,
+            summary=f"{E2E_REFERENCE_MARKER} summary", importance_and_management=f"{E2E_REFERENCE_MARKER} management",
+            outcome="interaction", source_dataset="e2e",
+        ),
+        ReferenceCitation(mono_id="E2E-1", ref_no=1, citation=f"{E2E_REFERENCE_MARKER} citation"),
+        ReferencePairLink(
+            pair_key="ibuprofen||lisinopril", ingredient_a="ibuprofen", ingredient_b="lisinopril", mono_id="E2E-1",
+            pair_outcome="interaction", management_cues="monitor", book_pages="1", source_dataset="e2e",
+        ),
     ])
     session.flush()
     pharmacist_id = pharmacist.id

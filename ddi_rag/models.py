@@ -298,6 +298,64 @@ class ClinicalRule(Base):
     created_at        = Column(DateTime, default=_now)
 
 
+class ReferenceMonograph(Base):
+    """
+    One monograph from a licensed reference work (Stockley's Drug
+    Interactions, 9th ed.). Text lives here, NOT on ClinicalRule: it is
+    copyrighted, shown to authenticated clinical staff only, and loaded only
+    into a local database (scripts/ingest_stockley.py refuses hosted ones).
+    The source has no severity ratings and none are stored here.
+    """
+    __tablename__ = "reference_monographs"
+
+    mono_id         = Column(String(32), primary_key=True)
+    title           = Column(String(512), nullable=False)
+    chapter         = Column(String(512), nullable=True)
+    book_page_start = Column(Integer, nullable=True)
+    book_page_end   = Column(Integer, nullable=True)
+    summary         = Column(Text, nullable=True)
+    clinical_evidence = Column(Text, nullable=True)
+    mechanism       = Column(Text, nullable=True)
+    importance_and_management = Column(Text, nullable=True)
+    outcome         = Column(String(32), nullable=True)   # derived by the dataset's rules
+    management_cues = Column(String(255), nullable=True)  # "|"-separated, derived
+    evidence_cues   = Column(String(255), nullable=True)  # "|"-separated, derived
+    source_dataset  = Column(String(64), nullable=False)
+
+
+class ReferenceCitation(Base):
+    __tablename__ = "reference_citations"
+
+    id       = Column(Integer, primary_key=True, autoincrement=True)
+    mono_id  = Column(String(32), ForeignKey("reference_monographs.mono_id"), nullable=False, index=True)
+    ref_no   = Column(Integer, nullable=False)
+    citation = Column(Text, nullable=False)
+
+
+class ReferencePairLink(Base):
+    """
+    Ties an ingredient pair (same order-independent `pair_key` format as
+    ClinicalRule) to the monograph that discusses it. A separate table, not
+    columns on ClinicalRule: evaluate_ddi_pairs() keeps one rule per pair_key,
+    and the same pair can sit in several monographs.
+    """
+    __tablename__ = "reference_pair_links"
+
+    id             = Column(Integer, primary_key=True, autoincrement=True)
+    pair_key       = Column(String(512), nullable=False, index=True)
+    ingredient_a   = Column(String(255), nullable=False)
+    ingredient_b   = Column(String(255), nullable=False)
+    mono_id        = Column(String(32), ForeignKey("reference_monographs.mono_id"), nullable=False, index=True)
+    link_status    = Column(String(32), nullable=True)
+    link_confidence = Column(String(16), nullable=True)
+    pair_outcome   = Column(String(32), nullable=True)    # interaction/mixed/no_interaction/unclear (derived)
+    pair_outcome_evidence = Column(Text, nullable=True)
+    management_cues = Column(String(255), nullable=True)
+    evidence_cues  = Column(String(255), nullable=True)
+    book_pages     = Column(String(64), nullable=True)
+    source_dataset = Column(String(64), nullable=False)
+
+
 class KnowledgeRelease(Base):
     __tablename__ = "knowledge_releases"
 

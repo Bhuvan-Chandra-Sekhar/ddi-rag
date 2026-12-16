@@ -228,3 +228,53 @@ test.describe('the clinical console hand-off', () => {
     expect(await stored()).toEqual({ local: null, session: null });
   });
 });
+
+test.describe('licensed reference text in the clinical console', () => {
+  const MARKER = 'E2E-SYNTHETIC-REFERENCE';
+
+  const openConsole = async (page) => {
+    await openApp(page);
+    await page.getByRole('button', { name: /clinic portal/i }).click();
+    await signInAs(page, accounts.pharmacist, { via: 'none' });
+    await page.waitForURL('**/clinical');
+  };
+
+  test('a case with a linked monograph shows it, with the no-severity note, beside the finding', async ({ page }) => {
+    await openConsole(page);
+    await page.locator('[data-view="queue"]').click();
+    await page.locator('[data-case]', { hasText: 'Lisinopril' }).first().click();
+
+    const panel = page.locator('[data-reference="E2E-1"]');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('Ibuprofen + Lisinopril');
+    await expect(panel).toContainText('carries no severity rating');
+    await panel.getByText('Summary', { exact: true }).click();
+    await expect(panel).toContainText(`${MARKER} summary`);
+  });
+
+  test('the lookup view finds a monograph by drug pair and says so plainly when there is none', async ({ page }) => {
+    await openConsole(page);
+    await page.locator('[data-view="reference"]').click();
+
+    await page.getByPlaceholder(/first drug/i).fill('lisinopril');
+    await page.getByPlaceholder(/second drug/i).fill('ibuprofen');
+    await page.getByRole('button', { name: /look up/i }).click();
+    await expect(page.locator('[data-reference="E2E-1"]')).toBeVisible();
+
+    await page.getByPlaceholder(/second drug/i).fill('metformin');
+    await page.getByRole('button', { name: /look up/i }).click();
+    await expect(page.getByText(/does not mean there is no interaction/i)).toBeVisible();
+  });
+
+  test('the patient app never receives the reference text', async ({ page }) => {
+    const bodies = [];
+    page.on('response', async (res) => {
+      if (res.url().includes('/api/') || res.url().includes('/v1/')) bodies.push(await res.text().catch(() => ''));
+    });
+    await openAuth(page);
+    await signInAs(page, accounts.patient, { via: 'none' });
+    await expect(page.getByText(`Hi, ${accounts.patient.fullName}`)).toBeVisible();
+    expect(bodies.join('\n')).not.toContain(MARKER);
+    await expect(page.locator('body')).not.toContainText(MARKER);
+  });
+});

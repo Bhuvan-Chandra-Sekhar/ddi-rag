@@ -291,6 +291,7 @@ const NAV_ITEMS = [
   { id: 'queue',   label: 'Pharmacist Queue', hint: '/v1/safety-cases/queue' },
   { id: 'newcase', label: 'New Case', hint: 'patient → rx → analyze' },
   { id: 'patients',label: 'Patients', hint: '/v1/patients' },
+  { id: 'reference', label: 'Reference lookup', hint: "Stockley's (licensed)" },
 ];
 
 function renderShell() {
@@ -344,6 +345,7 @@ function renderView() {
   if (R.view === 'queue') return renderQueue(el);
   if (R.view === 'newcase') return renderNewCase(el);
   if (R.view === 'patients') return renderPatients(el);
+  if (R.view === 'reference') return renderReferenceLookup(el);
   if (R.view === 'case') return renderCaseDetail(el, R.caseId);
 }
 
@@ -352,6 +354,35 @@ function panelHeader(title, subtitle) {
     <h2 class="font-display text-heading-2xs">${title}</h2>
     ${subtitle ? `<p class="mono text-[12px] mt-1" style="color:var(--text-dim)">${subtitle}</p>` : ''}
   </div>`;
+}
+
+// ── Reference lookup ──────────────────────────────────────────────────────
+function renderReferenceLookup(el) {
+  el.innerHTML = `
+    ${panelHeader('Reference lookup', "Stockley's Drug Interactions, 9th ed. — reference text only, no severity rating")}
+    <div class="panel rounded p-5 reveal">
+      <form id="ref-form" class="flex gap-2">
+        <input name="a" required class="field flex-1 rounded px-3.5 py-2.5 text-sm" placeholder="first drug, e.g. warfarin" />
+        <input name="b" required class="field flex-1 rounded px-3.5 py-2.5 text-sm" placeholder="second drug, e.g. aspirin" />
+        <button type="submit" class="btn btn-primary text-sm px-5 rounded">LOOK UP →</button>
+      </form>
+      <p class="mono text-[10.5px] mt-2" style="color:var(--text-faint)">Names are matched as spelled (US and UK variants both work for the common ones). Finding nothing is not a safety claim.</p>
+    </div>
+    <div id="ref-out" class="mt-5 space-y-3"></div>`;
+  $('#ref-form', el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('#ref-out', el);
+    const fd = new FormData(e.target);
+    out.innerHTML = '<span class="spinner inline-block"></span>';
+    try {
+      const data = await api(`/v1/reference/pair?a=${encodeURIComponent(fd.get('a'))}&b=${encodeURIComponent(fd.get('b'))}`);
+      out.innerHTML = data.references.length
+        ? data.references.map(referenceMonograph).join('')
+        : `<div class="panel rounded p-4"><p class="text-sm" style="color:var(--text-dim)">No monograph is linked to this pair. That does not mean there is no interaction.</p></div>`;
+    } catch (err) {
+      out.innerHTML = `<div class="panel rounded p-4"><p class="text-sm" style="color:var(--text-dim)">${esc(err.message === 'reference_unavailable' ? 'The reference library is not enabled on this server.' : err.message)}</p></div>`;
+    }
+  });
 }
 
 // ── Query Console ─────────────────────────────────────────────────────────
@@ -826,6 +857,8 @@ function findingCard(f, i) {
         ${(f.evidence_refs || []).map(r => `<span class="tag">${esc(r.rule_id ? `rule:${r.rule_id.slice(0,8)}` : r.rule)} · ${esc(r.rule_version || '')}${r.status ? ' · ' + esc(r.status) : ''}</span>`).join('')}
       </div>
 
+      ${referenceBlock(f.reference)}
+
       <div class="grid grid-cols-2 gap-2 mt-3">
         <div>
           <label class="mono text-[10px] uppercase block mb-1" style="color:var(--text-faint)">Review decision</label>
@@ -846,6 +879,37 @@ function findingCard(f, i) {
          <div id="explain-${f.id}" class="hidden mt-3"></div>`}
     </div>
   `;
+}
+
+// Licensed reference text (Stockley's). The server only sends it when the
+// deployment is licensed; an empty list renders nothing.
+function referenceBlock(refs) {
+  if (!refs || !refs.length) return '';
+  return `<div class="mt-3 space-y-2">${refs.map(referenceMonograph).join('')}</div>`;
+}
+
+function referenceMonograph(r) {
+  const chips = [...(r.management_cues || []), ...(r.evidence_cues || [])]
+    .map(c => `<span class="tag">${esc(c.replace(/_/g, ' '))}</span>`).join('');
+  const section = (label, text) => text ? `
+    <details class="mt-2"><summary class="mono text-[10.5px] uppercase cursor-pointer" style="color:var(--accent)">${label}</summary>
+      <p class="text-[12.5px] leading-relaxed mt-1 whitespace-pre-line">${esc(text)}</p></details>` : '';
+  const noInteraction = r.pair_outcome === 'no_interaction' ? `
+    <p class="mono text-[11px] mt-2" style="color:var(--caution)">The reference labels this pair "no interaction" by an automatic rule. That is a note, not a clearance — it does not make the combination safe.</p>` : '';
+  return `
+    <div class="panel-alt rounded p-3" data-reference="${esc(r.mono_id)}">
+      <p class="mono text-[10px] uppercase tracking-wide mb-1" style="color:var(--accent)">Reference · Stockley's 9th ed.${r.book_pages ? ` · p.${esc(r.book_pages)}` : ''}</p>
+      <p class="text-[13px] font-medium">${esc(r.title)}</p>
+      <p class="mono text-[10.5px] mt-1" style="color:var(--text-faint)">${esc(r.severity_note)}</p>
+      ${chips ? `<div class="flex flex-wrap gap-1.5 mt-2">${chips}</div>` : ''}
+      ${noInteraction}
+      ${section('Summary', r.summary)}
+      ${section('Clinical evidence', r.clinical_evidence)}
+      ${section('Mechanism', r.mechanism)}
+      ${section('Importance and management', r.importance_and_management)}
+      ${(r.citations || []).length ? `<details class="mt-2"><summary class="mono text-[10.5px] uppercase cursor-pointer" style="color:var(--accent)">References (${r.citations.length})</summary>
+        <ol class="text-[11.5px] mt-1 space-y-1" style="color:var(--text-faint)">${r.citations.map(c => `<li>${esc(c.ref_no)}. ${esc(c.citation)}</li>`).join('')}</ol></details>` : ''}
+    </div>`;
 }
 
 function explainBlock(result) {
