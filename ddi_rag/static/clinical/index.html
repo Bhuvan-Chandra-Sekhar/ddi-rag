@@ -762,7 +762,9 @@ async function renderCaseDetail(el, caseId) {
       </div>
     </div>
 
-    <section class="mb-6">
+    ${readingsBlock(c)}
+
+    <section class="mb-6 mt-4">
       <p class="text-sm font-semibold mb-3">Findings <span class="mono text-[11px]" style="color:var(--text-faint)">(${c.findings.length})</span></p>
       <div id="findings-list" class="space-y-3 mb-3"></div>
       <form id="assess-form" class="panel rounded p-4 ${['awaiting_pharmacist_review'].includes(c.state) ? '' : 'hidden'}">
@@ -879,6 +881,25 @@ function findingCard(f, i) {
          <div id="explain-${f.id}" class="hidden mt-3"></div>`}
     </div>
   `;
+}
+
+// How each typed medicine name was read, and what is not checked.
+function readingsBlock(c) {
+  const lines = (c.medication_readings || []).map(r => {
+    if (r.resolution_method === 'service_unavailable') {
+      return `Drug name service unreachable: “${esc(r.input)}” was checked only as typed.`;
+    }
+    const same = r.checked_as.length === 1 && r.checked_as[0] === r.input.trim().toLowerCase();
+    if (same) return r.identity_confirmed ? '' : `“${esc(r.input)}” was not identified; checked as typed.`;
+    const how = r.identity_confirmed ? '' : ' (approximate match, please confirm)';
+    return `“${esc(r.input)}” checked as ${esc(r.checked_as.join(', '))}${how}.`;
+  }).filter(Boolean);
+  if (c.clinical_profile?.allergies?.length) {
+    lines.push('Allergies are matched by name only; related drug families are not checked.');
+  }
+  return lines.length
+    ? `<div class="panel rounded p-3 mt-4 text-[12.5px] space-y-1" data-readings style="color:var(--text-dim)">${lines.map(l => `<p>${l}</p>`).join('')}</div>`
+    : '';
 }
 
 // Licensed reference text (Stockley's). The server only sends it when the

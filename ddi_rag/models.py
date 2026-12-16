@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    JSON, Boolean, Column, DateTime, Enum as SAEnum, ForeignKey, Integer,
+    JSON, Boolean, Column, DateTime, Enum as SAEnum, ForeignKey, Index, Integer,
     String, Text,
 )
 from sqlalchemy.orm import relationship
@@ -368,3 +368,25 @@ class KnowledgeRelease(Base):
     effective_at   = Column(DateTime, nullable=False)
     rollback_at    = Column(DateTime, nullable=True)
     created_at     = Column(DateTime, default=_now)
+
+
+# ── Indexes ──────────────────────────────────────────────────────────────────
+# Postgres does not index foreign keys by itself. These cover the columns the
+# app filters on. create_all() only builds them for NEW tables; run
+# scripts/migrate_indexes.py once to add them to an existing database.
+Index("ix_patients_organization", Patient.organization_id)
+Index("ix_patients_user", Patient.user_id)
+Index("ix_snapshots_patient_captured", ClinicalProfileSnapshot.patient_id, ClinicalProfileSnapshot.captured_at)
+Index("ix_medications_display_name", Medication.display_name)
+Index("ix_prescriptions_patient", Prescription.patient_id)
+Index("ix_cases_org_state", SafetyCase.organization_id, SafetyCase.state)
+Index("ix_cases_prescription", SafetyCase.prescription_id)
+Index("ix_findings_case", Finding.case_id)
+Index("ix_interventions_case", Intervention.case_id)
+Index("ix_responses_intervention", PrescriberResponse.intervention_id)
+Index("ix_escalations_case", Escalation.case_id)
+Index("ix_dispensing_case", DispensingOutcome.case_id)
+Index("ix_communications_case", PatientCommunication.case_id)
+Index("ix_audit_org_time", AuditEvent.organization_id, AuditEvent.timestamp)
+Index("ix_rules_ingredient_a", ClinicalRule.ingredient_a)
+Index("ix_rules_ingredient_b", ClinicalRule.ingredient_b)

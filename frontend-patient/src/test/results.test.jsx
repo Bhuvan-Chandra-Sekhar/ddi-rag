@@ -217,3 +217,28 @@ describe('how Results wires the drug label lookup', () => {
     expect(screen.getByText("Against what you're already taking")).toBeInTheDocument();
   });
 });
+
+describe('how names were read', () => {
+  it('says what a guessed name was read as, and that an unreachable service left it as typed', () => {
+    renderResults({
+      ...base,
+      resolved_medications: [
+        { input: 'warfrin', identity_confirmed: false, resolution_method: 'approximate_match', ingredients: ['warfarin'] },
+        { input: 'coumadin', identity_confirmed: false, resolution_method: 'service_unavailable', ingredients: ['coumadin'] },
+      ],
+    });
+    expect(screen.getByText(/We read “warfrin” as/)).toHaveTextContent('warfarin');
+    expect(screen.getByRole('alert')).toHaveTextContent('“coumadin” was checked only as you typed it');
+  });
+
+  it('states that drug families are not checked when allergies were listed', () => {
+    render(
+      <Results
+        data={base} checkingCount={1}
+        draft={{ checking: 'aspirin', current: ['warfarin'], allergies: ['penicillin'], notes: '' }}
+        onNewCheck={() => {}} onCheckAnother={() => {}}
+      />,
+    );
+    expect(screen.getByText(/Related drug families/)).toBeInTheDocument();
+  });
+});

@@ -63,6 +63,7 @@ def ingest_pairs_csv(
     (re-running ingestion does not duplicate or silently overwrite rules).
     """
     inserted = skipped_junk = skipped_existing = 0
+    seen: set = set()  # the session does not autoflush, so track this file's own rows
 
     with open(csv_path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -85,9 +86,10 @@ def ingest_pairs_csv(
                 continue
 
             key = _pair_key(drug_a, drug_b)
-            if session.query(ClinicalRule).filter_by(pair_key=key).first():
+            if key in seen or session.query(ClinicalRule).filter_by(pair_key=key).first():
                 skipped_existing += 1
                 continue
+            seen.add(key)
 
             session.add(ClinicalRule(
                 rule_type=FindingType.DDI,

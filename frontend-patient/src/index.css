@@ -407,3 +407,13 @@ footer p { max-width:none !important; padding:28px 3vw !important; color:#e9dfed
   .journey-hero h1 { font-size:clamp(38px,10vw,54px); }
   .living-tree,.journey-stage .living-tree { width:min(76vh,116vw); top:17vh; }
 }
+
+/* Dust hologram behind every screen except Home. Lighter on the reading side. */
+.dust-field { position:fixed; inset:0; width:100%; height:100svh; z-index:-1; pointer-events:none; color:var(--primary-tint);
+  -webkit-mask-image:linear-gradient(90deg,rgb(0 0 0/.55) 0,rgb(0 0 0/.3) 38%,rgb(0 0 0/.75) 52%,#000 64%);
+          mask-image:linear-gradient(90deg,rgb(0 0 0/.55) 0,rgb(0 0 0/.3) 38%,rgb(0 0 0/.75) 52%,#000 64%); }
+@media (max-width:800px) { .dust-field { -webkit-mask-image:none; mask-image:none; opacity:.28; } }
+
+/* Same width and side padding as <main>, so the link shares its left edge. */
+.back-row { max-width:1180px; padding-top:20px; margin-bottom:-24px; position:relative; z-index:1; }
+@media (max-width:800px) { .back-row { padding-left:24px; padding-right:24px; } }

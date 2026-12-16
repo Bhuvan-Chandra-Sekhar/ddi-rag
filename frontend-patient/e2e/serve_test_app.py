@@ -55,6 +55,7 @@ from flask_jwt_extended import create_access_token  # noqa: E402
 import app as app_module  # noqa: E402
 import routes.clinical as clinical_routes  # noqa: E402
 import routes.public as public_routes  # noqa: E402
+import services.medication_identity as identity_service  # noqa: E402
 from core.auth import hash_password, register_user  # noqa: E402
 from core.rate_limit import limiter  # noqa: E402
 from database import get_session, init_db  # noqa: E402
@@ -126,6 +127,8 @@ def fake_answer_ddi(drug_name=None, top_k=5):
 
 
 public_routes.resolve_medication_identity = fake_identity
+clinical_routes.resolve_medication_identity = fake_identity
+identity_service.resolve_medication_identity = fake_identity
 public_routes.explain_finding = fake_explain
 app_module.parse_prescription = fake_parse_prescription
 app_module.answer_ddi = fake_answer_ddi

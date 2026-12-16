@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
+import DustField from './components/DustField.jsx';
 import InlineAlert from './components/InlineAlert.jsx';
 import Home from './screens/Home.jsx';
 import Checker from './screens/Checker.jsx';
@@ -39,7 +40,17 @@ function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      {view !== 'home' && <DustField />}
       <Header view={view} user={user} onNav={nav} onSignOut={handleSignOut} />
+
+      {/* Not while a check is running: leaving then would look like cancelling it. */}
+      {view !== 'home' && view !== 'scanning' && (
+        <div className="back-row w-full mx-auto px-6">
+          <button onClick={() => nav('home')} className="text-[13px] font-semibold underline underline-link py-1" style={{ color: 'var(--primary)' }}>
+            ← Back to home
+          </button>
+        </div>
+      )}
 
       {view === 'home' && <Home user={user} onNav={nav} />}
 

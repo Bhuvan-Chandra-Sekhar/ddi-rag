@@ -58,9 +58,9 @@ export default function Checker({ draft, setDraft, onSubmit }) {
         <p className="text-[13px] leading-relaxed -mt-6 mb-10" style={{ color: 'var(--ink-soft)', maxWidth: '34rem' }}>
           To run it, your entries go to our server, and drug names are shared with outside
           services: RxNorm (U.S. National Library of Medicine) to identify them, and Cohere
-          and Groq to write explanations. If an allergy you list matches, Cohere and Groq
-          receive it too. Groq also receives anything you type in the optional notes box. Don't
-          enter names or other details that identify you.
+          and Groq to write explanations. Allergies you list are also sent to RxNorm, and if
+          one matches, to Cohere and Groq. Groq also receives anything you type in the
+          optional notes box. Don't enter names or other details that identify you.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-9">

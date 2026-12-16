@@ -104,6 +104,34 @@ function MedChips({ meds, offset, onToggle }) {
   );
 }
 
+// How the typed names were read, and what the check does not cover. A guess or
+// a failed lookup must be visible, not buried in a tooltip.
+function NameNotes({ meds, hasAllergies }) {
+  const unreachable = meds.filter((m) => m.resolution_method === 'service_unavailable');
+  const guessed = meds.filter(
+    (m) => m.resolution_method === 'approximate_match'
+      && m.ingredients?.some((i) => i.toLowerCase() !== m.input.toLowerCase()),
+  );
+  if (!unreachable.length && !guessed.length && !hasAllergies) return null;
+  return (
+    <div className="text-[14px] leading-relaxed space-y-1.5" style={{ color: 'var(--ink-soft)' }}>
+      {unreachable.map((m, i) => (
+        <p key={`u${i}`} role="alert" style={{ color: 'var(--critical)' }}>
+          We couldn't reach the drug name service, so “{m.input}” was checked only as you typed it. Try again shortly.
+        </p>
+      ))}
+      {guessed.map((m, i) => (
+        <p key={`g${i}`}>
+          We read “{m.input}” as <strong>{m.ingredients.join(', ')}</strong>. If that is wrong, check the label and run it again.
+        </p>
+      ))}
+      {hasAllergies && (
+        <p>Allergies are matched by name only. Related drug families (for example penicillin and amoxicillin) are not checked.</p>
+      )}
+    </div>
+  );
+}
+
 // Ported from renderResults().
 export default function Results({ data, checkingCount, draft, onNewCheck, onCheckAnother }) {
   const { resolved_medications: resolvedMedications = [], findings: rawFindings = [], overall_severity, see_a_doctor, ddi_coverage: coverage } = data;
@@ -150,6 +178,8 @@ export default function Results({ data, checkingCount, draft, onNewCheck, onChec
         </div>
 
         <OverallBanner overallSeverity={overall_severity} seeADoctor={see_a_doctor} hasUnresolvedMed={hasUnresolvedMed} />
+
+        <NameNotes meds={resolvedMedications} hasAllergies={inputs.allergies.length > 0} />
 
         <section aria-labelledby="coverage-title" className="py-6">
           <h2 id="coverage-title" className="font-display text-[27px] mb-4">What the data covers</h2>

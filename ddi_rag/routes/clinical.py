@@ -43,7 +43,10 @@ from models import (
 from services.audit import record_audit_event
 from services.clinical_rules import approved_rules, ddi_coverage_report, pending_rules, review_rule
 from services.evidence import ExplanationUnavailable, explain_finding
-from services.medication_identity import get_or_create_medication
+from services.medication_identity import (
+    get_or_create_medication, names_for_rules, resolve_many, resolve_medication_identity,
+    stored_identity,
+)
 from services.professional_workflow import (
     record_dispensing_outcome, record_escalation, resolve_escalation,
     run_case_analysis, send_patient_communication,
@@ -95,6 +98,21 @@ def _reference_for_finding(session, f: Finding) -> list:
     return reference_for_pair(session, a, b) if a and b else []
 
 
+def _case_medicines(session, snapshot, medication) -> list:
+    """(typed name, saved identity) for the profile's medicines plus the one
+    being prescribed. Reads the database only — no RxNorm call."""
+    names = list(snapshot.medications or []) + [medication.display_name]
+    return [(name, stored_identity(session, name)) for name in names]
+
+
+def _case_ingredients(session, snapshot, medication) -> list:
+    return [
+        ingredient
+        for name, identity in _case_medicines(session, snapshot, medication)
+        for ingredient in names_for_rules(session, name, identity)
+    ]
+
+
 def _case_detail(session, case: SafetyCase) -> dict:
     prescription = session.get(Prescription, case.prescription_id)
     medication = session.get(Medication, prescription.medication_id) if prescription else None
@@ -138,7 +156,7 @@ def _case_detail(session, case: SafetyCase) -> dict:
     # create_safety_case() built the findings from (snapshot's prior
     # medications + this case's own prescribed drug).
     ddi_coverage = (
-        ddi_coverage_report(session, list(snapshot.medications or []) + [medication.display_name])
+        ddi_coverage_report(session, _case_ingredients(session, snapshot, medication))
         if snapshot and medication else
         {"pairs_checked": 0, "pairs_with_rule": 0, "pairs_with_no_rule": 0,
          "pairs_approved": 0, "pairs_unreviewed": 0, "pairs_rejected": 0, "unmatched_pairs": []}
@@ -153,6 +171,14 @@ def _case_detail(session, case: SafetyCase) -> dict:
             "conditions": snapshot.conditions or [], "labs": snapshot.labs or [],
         } if snapshot else None),
         "ddi_coverage": ddi_coverage,
+        # How each typed name was read, so a guess is never silent.
+        "medication_readings": [
+            {"input": name, "checked_as": names_for_rules(session, name, identity),
+             "identity_confirmed": identity["identity_confirmed"],
+             "resolution_method": identity["resolution_method"]}
+            for name, identity in (_case_medicines(session, snapshot, medication)
+                                   if snapshot and medication else [])
+        ],
         "prescription": ({
             "id": prescription.id, "dose": prescription.dose, "route": prescription.route,
             "frequency": prescription.frequency, "status": prescription.status.value,
@@ -417,10 +443,16 @@ def create_safety_case():
 
         case = create_case(session, caller.organization_id, prescription, snapshot, actor_user_id=actor_id)
 
-        ingredient_names = list(snapshot.medications or []) + [medication.display_name]
+        # Check ingredients, not the typed words: a brand name matches no rule.
+        for name in snapshot.medications or []:
+            get_or_create_medication(session, name)
+        allergies = list(snapshot.allergies or [])
+        for identity in resolve_many(allergies, resolve_medication_identity):
+            allergies.extend(identity["ingredients"])
+
         run_case_analysis(
-            session, case, ingredient_names=ingredient_names,
-            allergy_names=snapshot.allergies or [], actor_user_id=actor_id,
+            session, case, ingredient_names=_case_ingredients(session, snapshot, medication),
+            allergy_names=allergies, actor_user_id=actor_id,
         )
         return _case_detail(session, case), 201
 

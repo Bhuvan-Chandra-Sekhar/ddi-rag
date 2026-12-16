@@ -41,7 +41,7 @@ from core.rate_limit import limiter
 from services.audit import record_audit_event
 from services.clinical_rules import ddi_coverage_report, evaluate_case
 from services.evidence import ExplanationUnavailable, explain_finding
-from services.medication_identity import resolve_medication_identity
+from services.medication_identity import names_for_rules, resolve_many, resolve_medication_identity
 from services.rag_pipeline import safe_str
 
 log = logging.getLogger("ddi.routes.public")
@@ -101,11 +101,12 @@ def _resolve_and_evaluate(
     lets self_check() also run ddi_coverage_report() against the exact
     same ingredient list evaluate_case() used, without re-resolving names.
     """
+    identities = resolve_many(list(medication_names) + list(allergy_names), resolve_medication_identity)
+
     resolved = []
     ingredient_names: List[str] = []
-    for name in medication_names:
-        identity = resolve_medication_identity(name)
-        ingredients = identity["ingredients"] or [name.strip().lower()]
+    for name, identity in zip(medication_names, identities):
+        ingredients = names_for_rules(session, name, identity)
         resolved.append({
             "input": name,
             "ingredients": ingredients,
@@ -114,7 +115,12 @@ def _resolve_and_evaluate(
         })
         ingredient_names.extend(ingredients)
 
-    findings_raw = evaluate_case(session, ingredient_names, allergy_names)
+    # An allergy typed as a brand name has to match that brand's ingredient.
+    allergy_terms = list(allergy_names)
+    for identity in identities[len(medication_names):]:
+        allergy_terms.extend(identity["ingredients"])
+
+    findings_raw = evaluate_case(session, ingredient_names, allergy_terms)
     return resolved, findings_raw, ingredient_names
 
 
